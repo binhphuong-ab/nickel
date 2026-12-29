@@ -29,6 +29,37 @@ final class SyncEndToEndTests: XCTestCase {
         XCTAssertTrue(condition(), line: line)
     }
 
+    /// Leaves its note on the shared test server, so it has to run last
+    /// (XCTest goes by name).
+    func testUploadsImages() throws {
+        let mac = try device()
+        let context = CGContext(
+            data: nil, width: 3000, height: 1500, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        let source = directories[0].appendingPathComponent("ảnh.png")
+        let png = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        try png.write(to: source)
+        _ = mac.store.add(text: "", attachments: [(source, "ảnh.png", "public.png")], sourceApp: nil)
+        let id = mac.store.notes[0].attachments[0].id.uuidString
+        mac.sync.start()
+
+        let environment = ProcessInfo.processInfo.environment
+        var request = URLRequest(url: URL(string: environment["NICKEL_SYNC_TEST_URL"]! + "/v1/files/" + id)!)
+        request.setValue("Bearer " + environment["NICKEL_SYNC_TEST_TOKEN"]!, forHTTPHeaderField: "Authorization")
+        var image: NSBitmapImageRep?
+        wait {
+            URLSession.shared.dataTask(with: request) { data, _, _ in
+                let found = data.flatMap(NSBitmapImageRep.init(data:))
+                DispatchQueue.main.async { image = image ?? found }
+            }.resume()
+            return image != nil
+        }
+        XCTAssertEqual(image?.pixelsWide, 2048)
+        XCTAssertEqual(image?.pixelsHigh, 1024)
+        mac.sync.stop()
+    }
+
     func testTwoDevices() throws {
         let mac = try device(), phone = try device()
         mac.store.createSection(named: "Việc")

@@ -339,7 +339,7 @@ struct PanelView: View {
 
                 Divider()
 
-                Button("Clear Done") {
+                Button("Move Done to Logbook") {
                     store.clearDone()
                 }
                 .disabled(!hasDoneNotesInScope || selection.isShowingLogbook)
@@ -476,7 +476,7 @@ struct PanelView: View {
 
     /// Whether there's at least one done note in the current scope (the
     /// active section if one is set, otherwise anywhere) — used to disable
-    /// the ⋯ menu's "Clear Done" when there's nothing for it to do.
+    /// the ⋯ menu's "Move Done to Logbook" when there's nothing for it to do.
     private var hasDoneNotesInScope: Bool {
         if let activeSection = store.activeSection {
             return store.activeNotes.contains { $0.isDone && $0.listName == activeSection }

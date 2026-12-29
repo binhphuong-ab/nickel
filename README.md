@@ -55,7 +55,7 @@ sync with Nickel for Android through a server you run yourself.
   Edit/View/Window/Help menus. A menu bar item is also shown (left-click
   toggles the panel; right-click shows an overflow menu), with a Settings
   toggle to hide it for hotkey-first use.
-- **Panel overflow menu**: section switching, Clear Done, Open Logbook, Copy
+- **Panel overflow menu**: section switching, Move Done to Logbook, Open Logbook, Copy
   All as List, Reveal Notes in Finder, Keyboard Shortcuts, a Keep on Top
   toggle, Close, Settings…, and Quit.
 - **Customizable hotkeys**: pick a different key for capture and for the
@@ -71,7 +71,7 @@ sync with Nickel for Android through a server you run yourself.
 - **Note length cap**: individual notes are capped at 20,000 characters
   (truncated with `…`) so an accidental "select all" on a huge document can't
   bloat the notes file.
-- **Logbook**: Clear Done (global or per-section) archives notes instead of
+- **Logbook**: Move Done to Logbook (global or per-section) archives notes instead of
   deleting them. The Logbook, opened from the overflow menu or the ⌘K
   palette, lists cleared notes grouped by day, newest first; put a note back
   (to its section, or ungrouped if the section is gone) or delete it

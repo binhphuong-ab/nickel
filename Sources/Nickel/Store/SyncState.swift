@@ -28,6 +28,24 @@ struct SyncState: Codable, Equatable {
 
     static let metaID = "meta"
 
+    /// The list rules shared by all devices.
+    struct Settings: Codable, Equatable {
+        var maxLiveNotes: Int
+        var autoArchive: Bool
+        var autoArchiveDays: Int
+    }
+
+    struct PendingSettings: Codable, Equatable {
+        var changedAt: Int
+        var value: Settings
+    }
+
+    /// As last synced. Optional, so state files from before settings synced
+    /// still load.
+    var settings: Settings?
+    var settingsRev: Int?
+    var pendingSettings: PendingSettings?
+
     struct Meta: Codable, Equatable {
         var sections: [String]
         var order: [String]
@@ -49,10 +67,18 @@ struct SyncState: Codable, Equatable {
             var sections: [String]
             var order: [String]
         }
+        struct SettingsChange: Encodable {
+            var changedAt: Int
+            var baseRev: Int
+            var maxLiveNotes: Int
+            var autoArchive: Bool
+            var autoArchiveDays: Int
+        }
         var serverId: String?
         var since: Int
         var changes: [Change]
         var meta: MetaChange?
+        var settings: SettingsChange?
     }
 
     struct Response: Decodable {
@@ -67,11 +93,18 @@ struct SyncState: Codable, Equatable {
             var sections: [String]
             var order: [String]
         }
+        struct SettingsRecord: Decodable {
+            var rev: Int
+            var maxLiveNotes: Int
+            var autoArchive: Bool
+            var autoArchiveDays: Int
+        }
         var serverId: String?
         var rev: Int
         var reset: Bool?
         var changes: [Change]
         var meta: MetaRecord?
+        var settings: SettingsRecord?
     }
 
     static let encoder: JSONEncoder = {
@@ -142,7 +175,39 @@ struct SyncState: Codable, Equatable {
                 ))
             }
         }
+        if let pendingSettings {
+            let value = pendingSettings.value
+            request.settings = .init(
+                changedAt: pendingSettings.changedAt, baseRev: settingsRev ?? 0, maxLiveNotes: value.maxLiveNotes,
+                autoArchive: value.autoArchive, autoArchiveDays: value.autoArchiveDays
+            )
+        }
         return request
+    }
+
+    /// As `recordLocalChanges`, for the settings: never synced ones are
+    /// stamped 0, so they only count if the server has none.
+    mutating func recordLocalSettings(_ current: Settings, now: Date = Date()) {
+        if current == settings {
+            pendingSettings = nil
+        } else if pendingSettings?.value != current {
+            let stamp = settings == nil && pendingSettings == nil ? 0 : Int(now.timeIntervalSince1970 * 1000)
+            pendingSettings = PendingSettings(changedAt: stamp, value: current)
+        }
+    }
+
+    /// Records the server's settings and returns them if this device should
+    /// switch to them; ones changed here since the request was built stay.
+    mutating func applySettings(_ response: Response, sent: Settings, current: Settings, now: Date = Date()) -> Settings? {
+        guard let reply = response.settings else { return nil }
+        let value = Settings(
+            maxLiveNotes: reply.maxLiveNotes, autoArchive: reply.autoArchive, autoArchiveDays: reply.autoArchiveDays
+        )
+        settings = value
+        settingsRev = reply.rev
+        let adopts = current == sent && current != value
+        recordLocalSettings(adopts ? value : current, now: now)
+        return adopts ? value : nil
     }
 
     // MARK: - Applying a response

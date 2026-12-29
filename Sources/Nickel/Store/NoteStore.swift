@@ -69,6 +69,15 @@ final class NoteStore: ObservableObject {
         }
     }
 
+    /// Whether notes may be archived automatically right now. With sync on,
+    /// only while the notes are up to date (see `SyncController.isCurrent`);
+    /// `applyLiveNoteLimit` catches up afterwards.
+    var canTidy: () -> Bool = { true }
+
+    func applyLiveNoteLimit(except editingID: UUID? = nil) {
+        if enforceLiveNoteLimit(except: editingID) { scheduleSave() }
+    }
+
     init(fileURL: URL? = nil) {
         // Dev/test override: NICKEL_STORE_PATH points the store at an
         // alternate JSON file instead of the real Application Support one.
@@ -542,7 +551,7 @@ final class NoteStore: ObservableObject {
     /// Clears done notes in `sectionName` specifically, regardless of
     /// whatever section (if any) is currently active — unlike `clearDone()`,
     /// which is scoped to `activeSection`. Used by the section header's
-    /// context menu, where "Clear Done in Section" should act on the section
+    /// context menu, where "Move Done in Section to Logbook" should act on the section
     /// under the cursor even when a different section (or Show All) is
     /// focused.
     func clearDone(in sectionName: String) {
@@ -611,8 +620,8 @@ final class NoteStore: ObservableObject {
     /// same instant) fall to the one lower in the list. Returns whether
     /// anything was archived; callers schedule the save.
     @discardableResult
-    private func enforceLiveNoteLimit() -> Bool {
-        guard let limit = liveNoteLimit, limit >= 0 else { return false }
+    private func enforceLiveNoteLimit(except editingID: UUID? = nil) -> Bool {
+        guard let limit = liveNoteLimit, limit >= 0, canTidy() else { return false }
         let live = notes.enumerated().filter { $0.element.archivedAt == nil }
         let overflow = live.count - limit
         guard overflow > 0 else { return false }
@@ -623,7 +632,7 @@ final class NoteStore: ObservableObject {
             return lhs.offset > rhs.offset
         }
         let now = Date()
-        for (index, _) in oldestFirst.prefix(overflow) {
+        for (index, _) in oldestFirst.filter({ $0.element.id != editingID }).prefix(overflow) {
             notes[index].archivedAt = now
         }
         return true

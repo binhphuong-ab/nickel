@@ -52,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             self?.statusItem?.isVisible = PanelSettings.showMenuBarIcon
         }
 
+        noteStore.canTidy = { [weak self] in self?.sync.isCurrent ?? false }
+
         // The list's note limit lives in Settings; the store enforces it.
         noteStore.liveNoteLimit = PanelSettings.maxLiveNotes
         NotificationCenter.default.addObserver(
@@ -65,6 +67,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         startAutoArchive()
 
         sync.editingNoteID = { [weak self] in self?.panel?.currentSelectionModel.editingID }
+        sync.settings = (
+            get: {
+                SyncState.Settings(
+                    maxLiveNotes: PanelSettings.maxLiveNotes,
+                    autoArchive: PanelSettings.autoArchive,
+                    autoArchiveDays: PanelSettings.autoArchiveDays
+                )
+            },
+            set: {
+                PanelSettings.maxLiveNotes = $0.maxLiveNotes
+                // Days first: turning the rule on must not apply the old age.
+                PanelSettings.autoArchiveDays = $0.autoArchiveDays
+                if PanelSettings.autoArchive != $0.autoArchive { PanelSettings.autoArchive = $0.autoArchive }
+            }
+        )
+        sync.onSynced = { [weak self] in
+            guard let self else { return }
+            self.noteStore.applyLiveNoteLimit(except: self.panel?.currentSelectionModel.editingID)
+            self.archiveOldNotes()
+        }
         sync.start()
         SettingsWindowController.sync = sync
 
@@ -102,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func archiveOldNotes() {
-        guard PanelSettings.autoArchive else { return }
+        guard PanelSettings.autoArchive, sync.isCurrent else { return }
         noteStore.archiveNotes(
             untouchedForDays: PanelSettings.autoArchiveDays,
             except: panel?.currentSelectionModel.editingID

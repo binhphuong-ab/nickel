@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The Logbook: notes that "Clear Done" archived, grouped by the day they
+/// The Logbook: notes that "Move Done to Logbook" archived, grouped by the day they
 /// were cleared, newest day first. Takes over the panel's content area the
 /// way a focused section does, and is read-only — a row can be put back or
 /// deleted permanently, nothing else.
@@ -39,7 +39,7 @@ struct LogbookView: View {
     /// below explains that nothing is purged, which is only worth saying once
     /// there's something in here to keep.
     private var emptyState: some View {
-        Text("Cleared notes appear here")
+        Text("Notes moved to the Logbook appear here")
             .font(.system(size: 12))
             .foregroundStyle(.tertiary)
             .multilineTextAlignment(.center)
@@ -51,7 +51,7 @@ struct LogbookView: View {
 /// panel. Scrolls with the content, sitting after the last day group.
 struct LogbookFooter: View {
     var body: some View {
-        Text("Cleared notes stay here until you delete them.")
+        Text("Notes stay here until you delete them.")
             .font(.caption)
             .foregroundStyle(.tertiary)
             .multilineTextAlignment(.center)

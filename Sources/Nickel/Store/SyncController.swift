@@ -22,6 +22,21 @@ final class SyncController: ObservableObject {
     /// left for later, since replacing it would drop the unsaved text.
     var editingNoteID: () -> UUID? = { nil }
 
+    /// The list settings to keep in step; nil (tests) leaves them out.
+    var settings: (get: () -> SyncState.Settings, set: (SyncState.Settings) -> Void)?
+
+    /// Called after every successful sync, when it's safe to tidy the list.
+    var onSynced: () -> Void = {}
+
+    /// Whether the notes here are known to be up to date. Archiving a note
+    /// from an outdated copy could overrule an edit made on another device,
+    /// so the list is only tidied while this holds. Always true without sync.
+    var isCurrent: Bool {
+        guard config != nil else { return true }
+        if case .synced(let date) = status { return Date().timeIntervalSince(date) < 60 }
+        return false
+    }
+
     private struct Config: Decodable {
         var url: String
         var token: String
@@ -35,6 +50,7 @@ final class SyncController: ObservableObject {
     private var isSyncing = false
     private var needsAnotherRound = false
     private var waitTask: URLSessionDataTask?
+    private var images: ImageUploader?
     private var timer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
@@ -49,6 +65,9 @@ final class SyncController: ObservableObject {
         configuration.timeoutIntervalForRequest = 20
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         session = URLSession(configuration: configuration)
+        if let config, let base = URL(string: config.url) {
+            images = ImageUploader(store: store, session: session, base: base, token: config.token)
+        }
     }
 
     func start() {
@@ -72,9 +91,14 @@ final class SyncController: ObservableObject {
             .debounce(for: .seconds(1.5), scheduler: RunLoop.main)
             .sink { [weak self] in
                 guard let self else { return }
-                self.recordLocalChanges()
-                if !self.state.pending.isEmpty { self.syncNow() }
+                self.syncIfChanged()
             }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: PanelSettings.maxLiveNotesDidChange)
+            .merge(with: NotificationCenter.default.publisher(for: PanelSettings.autoArchiveDidChange))
+            .debounce(for: .seconds(1.5), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.syncIfChanged() }
             .store(in: &cancellables)
 
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
@@ -97,8 +121,14 @@ final class SyncController: ObservableObject {
         if store.saveNow() { recordLocalChanges() }
     }
 
+    private func syncIfChanged() {
+        recordLocalChanges()
+        if !state.pending.isEmpty || state.pendingSettings != nil { syncNow() }
+    }
+
     private func recordLocalChanges() {
         let before = state
+        if let settings { state.recordLocalSettings(settings.get()) }
         state.recordLocalChanges(notes: store.notes, sections: store.sections)
         if state != before { saveState() }
     }
@@ -115,6 +145,7 @@ final class SyncController: ObservableObject {
         recordLocalChanges()
 
         let sent = SyncState.bodies(notes: store.notes, sections: store.sections)
+        let sentSettings = settings?.get()
         var request = URLRequest(url: base.appendingPathComponent("v1/sync"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
@@ -131,7 +162,7 @@ final class SyncController: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isSyncing = false
-                self.finish(data: data, response: response as? HTTPURLResponse, error: error, sent: sent)
+                self.finish(data: data, response: response as? HTTPURLResponse, error: error, sent: sent, sentSettings: sentSettings)
                 if self.needsAnotherRound {
                     self.needsAnotherRound = false
                     self.syncNow()
@@ -140,7 +171,9 @@ final class SyncController: ObservableObject {
         }.resume()
     }
 
-    private func finish(data: Data?, response: HTTPURLResponse?, error: Error?, sent: [String: String]) {
+    private func finish(
+        data: Data?, response: HTTPURLResponse?, error: Error?, sent: [String: String], sentSettings: SyncState.Settings?
+    ) {
         if let error {
             status = .failed(error.localizedDescription)
             return
@@ -161,6 +194,7 @@ final class SyncController: ObservableObject {
 
         if reply.reset == true {
             state = SyncState()
+            images?.forgetServer()
             recordLocalChanges()
             needsAnotherRound = true
             return
@@ -183,11 +217,18 @@ final class SyncController: ObservableObject {
             status = .failed("Notes couldn't be saved.")
             return
         }
-        if state != next {
-            state = next
-            saveState()
+        var newSettings: SyncState.Settings?
+        if let settings, let sentSettings {
+            newSettings = next.applySettings(reply, sent: sentSettings, current: settings.get())
         }
+        // Settings are stored before the record of having synced them, too.
         status = .synced(Date())
+        let changed = state != next
+        state = next
+        if let newSettings { settings?.set(newSettings) }
+        if changed { saveState() }
+        onSynced()
+        images?.run()
         waitForChanges()
     }
 

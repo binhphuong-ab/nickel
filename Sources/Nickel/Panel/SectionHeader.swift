@@ -60,7 +60,7 @@ struct SectionHeader: View {
 
             Divider()
 
-            Button("Clear Done in Section") { store.clearDone(in: name) }
+            Button("Move Done in Section to Logbook") { store.clearDone(in: name) }
                 .disabled(!hasDoneNotes)
 
             Divider()

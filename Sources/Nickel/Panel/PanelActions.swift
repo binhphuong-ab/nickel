@@ -298,7 +298,7 @@ final class PanelActions: ObservableObject {
         selection.sectionDeleteConfirmation = SectionDeleteConfirmation(name: name, noteCount: count)
     }
 
-    /// "Clear Done", scoped the way the ⋯ menu's item is: the active section
+    /// "Move Done to Logbook", scoped the way the ⋯ menu's item is: the active section
     /// if one is focused, otherwise everywhere.
     func clearDoneInScope() {
         store.clearDone()

@@ -23,6 +23,35 @@ final class SyncStateTests: XCTestCase {
         return state
     }
 
+    private func settings(_ days: Int) -> SyncState.Settings {
+        .init(maxLiveNotes: 12, autoArchive: true, autoArchiveDays: days)
+    }
+
+    private func reply(_ days: Int, rev: Int) -> SyncState.Response {
+        .init(rev: rev, changes: [], settings: .init(rev: rev, maxLiveNotes: 12, autoArchive: true, autoArchiveDays: days))
+    }
+
+    func testSettingsSyncAndLaterChangeWins() {
+        var state = SyncState()
+        state.recordLocalSettings(settings(5))
+        XCTAssertEqual(state.pendingSettings?.changedAt, 0)
+        XCTAssertNil(state.applySettings(reply(5, rev: 1), sent: settings(5), current: settings(5)))
+        XCTAssertNil(state.pendingSettings)
+
+        XCTAssertEqual(state.applySettings(reply(7, rev: 2), sent: settings(5), current: settings(5)), settings(7))
+        XCTAssertNil(state.pendingSettings)
+
+        // Changed here while the request was out: stays, and goes out next.
+        XCTAssertNil(state.applySettings(reply(8, rev: 3), sent: settings(7), current: settings(9), now: base))
+        XCTAssertEqual(state.pendingSettings, .init(changedAt: 1_700_000_000_000, value: settings(9)))
+        XCTAssertEqual(state.request(notes: [], sections: []).settings?.baseRev, 3)
+    }
+
+    func testStateFromBeforeSettingsStillLoads() throws {
+        let old = Data(#"{"serverId":"x","rev":4,"records":{},"pending":{}}"#.utf8)
+        XCTAssertEqual(try SyncState.decoder.decode(SyncState.self, from: old).rev, 4)
+    }
+
     func testNothingPendingAfterASync() {
         XCTAssertTrue(synced([note("a"), note("b")], sections: ["Work"]).pending.isEmpty)
     }

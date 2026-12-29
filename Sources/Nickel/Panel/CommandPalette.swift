@@ -3,7 +3,7 @@ import Foundation
 /// How well a candidate label matched the palette's query, best first.
 ///
 /// Deliberately *not* a fuzzy/subsequence match: "cd" must not match
-/// "Clear Done". A query only matches where it appears as a literal run of
+/// "Move Done to Logbook". A query only matches where it appears as a literal run of
 /// characters, and where that run starts decides the quality.
 enum PaletteMatchQuality: Int, Comparable {
     /// The label starts with the query ("del" → "Delete Section…").
@@ -132,8 +132,8 @@ enum PaletteCommand: CaseIterable {
         case .renameSection: return "Rename Section"
         case .dissolveSection: return "Dissolve Section"
         case .deleteSection: return "Delete Section…"
-        case .clearDone: return "Clear Done"
-        case .clearDoneInSection: return "Clear Done in Section"
+        case .clearDone: return "Move Done to Logbook"
+        case .clearDoneInSection: return "Move Done in Section to Logbook"
         case .openLogbook: return "Open Logbook"
         case .copyAllAsList: return "Copy All as List"
         case .settings: return "Settings…"
@@ -167,7 +167,7 @@ struct PaletteContext {
     /// again) is out of scope while it's showing.
     var isShowingLogbook: Bool
     var activeSection: String?
-    /// Mirrors the ⋯ menu's "Clear Done" enablement: done notes in the
+    /// Mirrors the ⋯ menu's "Move Done to Logbook" enablement: done notes in the
     /// active section, or anywhere when showing all.
     var hasDoneNotesInScope: Bool
     var hasDoneNotesInActiveSection: Bool
@@ -215,9 +215,9 @@ extension PaletteCommand {
         case .renameSection, .dissolveSection, .deleteSection:
             return context.activeSection != nil
         case .clearDone:
-            // With a section active, "Clear Done" and "Clear Done in
-            // Section" would be the same action twice (the ⋯ menu's Clear
-            // Done is already section-scoped), so only the section-named one
+            // With a section active, "Move Done to Logbook" and "Move Done in
+            // Section to Logbook" would be the same action twice (the ⋯ menu's
+            // is already section-scoped), so only the section-named one
             // is listed there.
             return context.activeSection == nil && context.hasDoneNotesInScope
         case .clearDoneInSection:

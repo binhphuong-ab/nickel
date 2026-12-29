@@ -66,6 +66,10 @@ struct SettingsView: View {
                     // what was actually stored.
                     if PanelSettings.maxLiveNotes != newValue { maxLiveNotes = PanelSettings.maxLiveNotes }
                 }
+                // Another device can change these while the window is open.
+                .onReceive(NotificationCenter.default.publisher(for: PanelSettings.maxLiveNotesDidChange)) { _ in
+                    maxLiveNotes = PanelSettings.maxLiveNotes
+                }
             } footer: {
                 Text("Newly added and edited notes go to the top. Past this many, the oldest move to the Logbook.")
                     .font(.caption)
@@ -92,6 +96,10 @@ struct SettingsView: View {
                 .onChange(of: autoArchiveDays) { _, newValue in
                     PanelSettings.autoArchiveDays = newValue
                     if PanelSettings.autoArchiveDays != newValue { autoArchiveDays = PanelSettings.autoArchiveDays }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: PanelSettings.autoArchiveDidChange)) { _ in
+                    autoArchive = PanelSettings.autoArchive
+                    autoArchiveDays = PanelSettings.autoArchiveDays
                 }
             } footer: {
                 Text("Each note moves this many days after it was created or last edited.")

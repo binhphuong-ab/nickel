@@ -111,3 +111,24 @@ final class AutoArchiveTests: XCTestCase {
         XCTAssertEqual(PanelSettings.autoArchiveDays, 3_650)
     }
 }
+
+final class TidyGateTests: XCTestCase {
+    /// With sync on, the limit waits until the notes are up to date, and
+    /// never takes the note being edited.
+    func testLimitWaitsUntilTidyingIsAllowed() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = NoteStore(fileURL: url)
+        store.canTidy = { false }
+        store.liveNoteLimit = 1
+        ["a", "b", "c"].forEach { store.add(text: $0, sourceApp: nil) }
+        XCTAssertEqual(store.notes.filter { $0.archivedAt == nil }.count, 3)
+
+        store.canTidy = { true }
+        let editing = store.notes.first { $0.text == "a" }!.id
+        store.applyLiveNoteLimit(except: editing)
+        let live = store.notes.filter { $0.archivedAt == nil }
+        XCTAssertEqual(live.count, 1)
+        XCTAssertEqual(live.first?.id, editing)
+    }
+}
