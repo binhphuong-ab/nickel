@@ -85,7 +85,9 @@ sync with Nickel for Android through a server you run yourself.
 - **Local-only storage**: notes live in a plain JSON file on disk. No
   accounts, no telemetry. Sync is off unless `sync.json`
   (`{"url": "https://…", "token": "…"}`) sits next to `notes.json`; it then
-  goes only to that server. Attachment files stay on the Mac.
+  goes only to that server, together with the two list settings (Notes in
+  list, Move old notes to Logbook) and a reduced copy of each note image.
+  Originals and other files stay on the Mac.
 
 ## Keyboard shortcuts
 

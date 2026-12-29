@@ -51,6 +51,35 @@ A native macOS note capture app, a clipboard that remembers: double-Shift grabs 
 - Nickel is a standard Dock-icon app, not `LSUIElement`.
 - Storage is local-first: a local JSON file, no accounts. Optional sync with the user's own server (`Store/SyncState.swift` is the pure protocol logic, `Store/SyncController.swift` the plumbing), enabled only by `sync.json` next to `notes.json`. Dirty records are found by diffing against the last-synced snapshot, so store mutations need no sync code. Notes must reach the disk before `sync-state.json` does (see `SyncController.finish`), or a crash looks like deletions. The two list rules (note limit, auto-archive) sync as well, and with sync on they only run while `SyncController.isCurrent`: archiving from an outdated copy could overrule an edit made on the phone. `Store/ImageUploader.swift` sends a reduced copy of each note image after a sync; originals and other files never leave the Mac.
 
+- **Double-Shift always closes an open panel**, even when another app is active or the panel is covered (`FloatingPanel.shouldHideOnToggle`). It used to refocus first, which took two double-taps. The user chose this; don't add an exception back.
+
+## Sync at a glance
+
+| File | Role |
+|---|---|
+| `Store/SyncState.swift` | Pure protocol logic: what changed, what to send, how to apply an answer |
+| `Store/SyncController.swift` | When to sync, the HTTP calls, saving in the right order |
+| `Store/ImageUploader.swift` | Sends image copies (at most 2048 px) after a sync |
+| `Support/PanelSettings.swift` | The two shared list rules; other settings stay on this Mac |
+
+- A sync runs 1.5 s after the last change, on wake, every 30 s, and as soon as the server's `/v1/wait` request answers. The 30 s timer is the fallback; the wait request only restarts after a success, so an error can't loop.
+- Config: `sync.json` (url, token) next to `notes.json`; `sync-state.json` holds the last-synced snapshot. Neither belongs in this repo, which is **public**: no token, no server address.
+- The contract is `PROTOCOL.md` in the NickelSync repo. The Android app implements the same rules in `NoteStore.java`: change one, change the other.
+- `SyncEndToEndTests` is skipped unless `NICKEL_SYNC_TEST_URL` and `NICKEL_SYNC_TEST_TOKEN` point at a throwaway server (run NickelSync's `server.py` with `NICKEL_SYNC_PORT`, `NICKEL_SYNC_DB` and `NICKEL_SYNC_TOKEN_FILE`). Never point it at the real one.
+
+### Known limits
+
+- Two devices reordering at the same moment: the first order wins. No note is lost.
+- A device that is offline keeps notes past the limit until its next sync.
+- Only this Mac uploads images; it doesn't download any, so a second Mac would see names only.
+
+### Refactoring ideas
+
+- `NoteStore.swift` (about 1,000 lines) mixes notes, sections, attachments and persistence. Attachments and persistence split off most easily.
+- The tidy rules are spread over `NoteStore`, `AppDelegate` (`archiveOldNotes`, `canTidy`) and `SyncController.isCurrent`. One owner would be clearer.
+- `clearDone` still carries the old name of "Move Done to Logbook".
+- `SyncController` and `ImageUploader` each build requests by hand; a small client type could serve both.
+
 ## Signing & Accessibility caveat
 
 `scripts/build-app.sh` signs with a self-signed "Nickel Dev Signing" identity in the login keychain when present and trusted, else falls back to ad-hoc (`codesign --sign -`). With the dev signing cert installed, the signature is stable across rebuilds and the Accessibility grant survives. Under the ad-hoc fallback, every rebuild has no stable identity, so macOS/TCC treats the app as new and the Accessibility grant is lost — double-Shift stops being detected until it's re-granted in System Settings → Privacy & Security → Accessibility. See README "Signing note".
