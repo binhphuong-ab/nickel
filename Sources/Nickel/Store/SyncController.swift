@@ -34,6 +34,7 @@ final class SyncController: ObservableObject {
     private var state = SyncState()
     private var isSyncing = false
     private var needsAnotherRound = false
+    private var waitTask: URLSessionDataTask?
     private var timer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
@@ -77,7 +78,10 @@ final class SyncController: ObservableObject {
             .store(in: &cancellables)
 
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
-            .sink { [weak self] _ in self?.syncNow() }
+            .sink { [weak self] _ in
+                self?.waitTask?.cancel() // its connection rarely survives sleep
+                self?.syncNow()
+            }
             .store(in: &cancellables)
 
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.syncNow() }
@@ -89,6 +93,7 @@ final class SyncController: ObservableObject {
     func stop() {
         guard config != nil else { return }
         timer?.invalidate()
+        waitTask?.cancel()
         if store.saveNow() { recordLocalChanges() }
     }
 
@@ -183,6 +188,33 @@ final class SyncController: ObservableObject {
             saveState()
         }
         status = .synced(Date())
+        waitForChanges()
+    }
+
+    /// Asks the server to answer as soon as another device changes something.
+    /// Started again only by a successful sync or an unchanged answer, so an
+    /// error falls back to the timer instead of looping.
+    private func waitForChanges() {
+        guard let config, waitTask == nil, let base = URL(string: config.url) else { return }
+        var request = URLRequest(url: base.appendingPathComponent("v1/wait")
+            .appending(queryItems: [URLQueryItem(name: "since", value: String(state.rev))]))
+        request.timeoutInterval = 40
+        request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        let task = session.dataTask(with: request) { [weak self] data, response, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.waitTask = nil
+                guard (response as? HTTPURLResponse)?.statusCode == 200, let data,
+                      let reply = try? JSONDecoder().decode(WaitReply.self, from: data) else { return }
+                if reply.rev == self.state.rev { self.waitForChanges() } else { self.syncNow() }
+            }
+        }
+        waitTask = task
+        task.resume()
+    }
+
+    private struct WaitReply: Decodable {
+        var rev: Int
     }
 
     private func saveState() {
