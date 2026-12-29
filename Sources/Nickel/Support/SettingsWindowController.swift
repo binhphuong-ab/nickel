@@ -9,8 +9,11 @@ import SwiftUI
 final class SettingsWindowController: NSWindowController {
     static let shared = SettingsWindowController()
 
+    /// Set at launch, before the window can be opened.
+    static var sync: SyncController?
+
     private convenience init() {
-        let hosting = NSHostingController(rootView: SettingsView())
+        let hosting = NSHostingController(rootView: SettingsView(sync: Self.sync))
         let window = NSWindow(contentViewController: hosting)
         window.title = "Nickel Settings"
         // Settings windows minimize but never resize (the content sizes

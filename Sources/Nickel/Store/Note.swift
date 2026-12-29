@@ -20,7 +20,8 @@ struct Note: Identifiable, Codable, Equatable {
     /// When this note's text was last edited, or when it was put back from
     /// the Logbook; nil until either happens. Together with `createdAt` it
     /// says how recently the note was touched (`lastTouchedAt`), which is
-    /// what the live-note limit uses to pick which notes go to the Logbook.
+    /// what the live-note limit and the auto-archive age use to pick which
+    /// notes go to the Logbook.
     var modifiedAt: Date?
 
     /// The most recent of creation, last edit and last Put Back.

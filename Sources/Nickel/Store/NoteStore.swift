@@ -387,7 +387,7 @@ final class NoteStore: ObservableObject {
             notes[index].listName = canonicalName
         }
 
-        if canonicalName == trimmed {
+        if !sections.contains(canonicalName) {
             // No merge: just rename the section entry in place, preserving order.
             if let sectionIndex = sections.firstIndex(of: oldName) {
                 sections[sectionIndex] = canonicalName
@@ -629,6 +629,16 @@ final class NoteStore: ObservableObject {
         return true
     }
 
+    /// Moves every live note last touched (see `Note.lastTouchedAt`) at least
+    /// `days` days ago into the Logbook, done or not. Age comes from the
+    /// stored dates, so time spent asleep or quit counts. `editingID` is
+    /// left alone — archiving a note mid-edit would drop the unsaved text —
+    /// and gets picked up by a later sweep if the edit changes nothing.
+    func archiveNotes(untouchedForDays days: Int, except editingID: UUID? = nil, now: Date = Date()) {
+        guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: now) else { return }
+        archiveNotes { $0.archivedAt == nil && $0.id != editingID && $0.lastTouchedAt <= cutoff }
+    }
+
     /// The Logbook's "Delete Permanently": the same removal as any other
     /// note deletion, attachment directories included. Named separately from
     /// `delete(ids:)` so the call site reads as the irreversible action it is.
@@ -798,25 +808,44 @@ final class NoteStore: ObservableObject {
         return max(0, min(debounce, ceilingRemaining))
     }
 
+    /// Replaces the notes and sections with a sync result and saves at once.
+    /// Returns whether they are safely on disk. The usual round that brings
+    /// nothing new touches neither the UI nor the disk.
+    func applySync(notes newNotes: [Note], sections newSections: [String]) -> Bool {
+        if newNotes == notes, newSections == sections, saveWorkItem == nil { return saveError == nil }
+
+        let kept = Set(newNotes.map(\.id))
+        let removed = notes.map(\.id).filter { !kept.contains($0) }
+        if newSections != sections { sections = newSections }
+        if newNotes != notes { notes = newNotes }
+        if let activeSection, !sections.contains(activeSection) { self.activeSection = nil }
+
+        guard saveNow() else { return false }
+        removed.forEach(removeAttachmentsDirectory(forNoteID:))
+        return true
+    }
+
     /// Writes the current notes to disk immediately, bypassing the debounce.
     /// Safe to call from `applicationWillTerminate`. Snapshots the envelope
     /// on the caller's thread, then fences the write behind any in-flight
     /// async save on `saveQueue` (a serial queue), so the last write on
-    /// return is always this snapshot.
-    func saveNow() {
+    /// return is always this snapshot. Returns whether it succeeded.
+    @discardableResult
+    func saveNow() -> Bool {
         saveWorkItem?.cancel()
         saveWorkItem = nil
         firstPendingSaveAt = nil
 
         let envelope = StoredEnvelope(version: 2, sections: sections, activeSection: activeSection, notes: notes)
-        saveQueue.sync {
+        return saveQueue.sync {
             self.write(envelope)
         }
     }
 
     /// Encodes and writes a snapshotted envelope to disk. Only ever called
     /// on `saveQueue`.
-    private func write(_ envelope: StoredEnvelope) {
+    @discardableResult
+    private func write(_ envelope: StoredEnvelope) -> Bool {
         do {
             let directory = fileURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -834,9 +863,11 @@ final class NoteStore: ObservableObject {
             if saveError != nil {
                 DispatchQueue.main.async { self.saveError = nil }
             }
+            return true
         } catch {
             NSLog("NoteStore: failed to save notes: \(error)")
             DispatchQueue.main.async { self.saveError = error.localizedDescription }
+            return false
         }
     }
 

@@ -305,39 +305,37 @@ final class FloatingPanel: NSPanel, NSWindowDelegate {
 
     // MARK: - Show / hide
 
-    /// Three-state cycle, matching iTerm2's hotkey window / Quake-style
-    /// terminals / Fantastical's mini window: hidden → show + focus; visible
-    /// but not focused (user clicked into another app, panel stayed on
-    /// screen) → bring to front and focus, without hiding; visible and
-    /// focused → hide. Since the panel isn't `.nonactivatingPanel`, "visible
-    /// but unfocused" in practice means Nickel isn't the active app, so
-    /// `isKeyWindow && NSApp.isActive` is the frontmost-and-focused check.
+    /// Pure decision for `toggle()`: an open panel always hides, whether or
+    /// not it has focus and even if other windows cover it, so closing it
+    /// from another app never costs a second double-Shift. Deliberately not
+    /// the common focus-first cycle (iTerm2's hotkey window and the like).
+    ///
+    /// The exception is mid-animation without focus (typically a hide still
+    /// fading out), which reverses into a show; that path resets the frame
+    /// and alpha, which aren't at rest.
+    static func shouldHideOnToggle(isVisible: Bool, isFocused: Bool, isAnimating: Bool) -> Bool {
+        isVisible && (isFocused || !isAnimating)
+    }
+
+    /// Hides the panel if it's open, shows and focuses it otherwise — see
+    /// `shouldHideOnToggle`.
     ///
     /// Uses a generation counter so that whichever call was requested most
     /// recently always wins: if a hide's fade-out is still animating when a
-    /// new show/refocus comes in (rapid double-shift), the hide's completion
+    /// new show comes in (rapid double-shift), the hide's completion
     /// handler detects it's stale and skips `orderOut`, so the panel doesn't
-    /// get hidden right after being shown/refocused again.
+    /// get hidden right after being shown again.
     func toggle() {
         toggleGeneration += 1
         let generation = toggleGeneration
 
-        if isVisible {
-            if isKeyWindow && NSApp.isActive {
-                animateHide(generation: generation)
-            } else if isAnimatingToggle {
-                // Mid-animation (a hide fading out, or a show still settling):
-                // the frame/alpha aren't at rest, so route through the show
-                // animation, which resets both; the generation check above
-                // already makes any stale in-flight hide a no-op.
-                animateShow(generation: generation)
-            } else {
-                // At rest on screen, just not focused: bring forward without
-                // replaying the slide/fade (it's already in place) and without
-                // resetting first responder (AppKit restores it on its own).
-                activateForSummon()
-                makeKeyAndOrderFront(nil)
-            }
+        let shouldHide = Self.shouldHideOnToggle(
+            isVisible: isVisible,
+            isFocused: isKeyWindow && NSApp.isActive,
+            isAnimating: isAnimatingToggle
+        )
+        if shouldHide {
+            animateHide(generation: generation)
         } else {
             animateShow(generation: generation)
         }

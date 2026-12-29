@@ -14,9 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var statusItem: NSStatusItem?
     private var panel: FloatingPanel?
     private var trustPollTimer: Timer?
+    private var autoArchiveTimer: Timer?
     private var wasTrusted = Permissions.isTrusted
 
     private let noteStore = NoteStore()
+    private lazy var sync = SyncController(store: noteStore)
     private lazy var noteEditorWindows = NoteEditorWindowManager(store: noteStore)
     private var isCapturing = false
 
@@ -60,6 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             self?.noteStore.liveNoteLimit = PanelSettings.maxLiveNotes
         }
 
+        startAutoArchive()
+
+        sync.editingNoteID = { [weak self] in self?.panel?.currentSelectionModel.editingID }
+        sync.start()
+        SettingsWindowController.sync = sync
+
         NotificationCenter.default.addObserver(
             forName: .nickelEditNoteInNewWindow,
             object: nil,
@@ -74,6 +82,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         startHotkeyMonitorOrPromptForAccess()
 
         panel.toggle()
+    }
+
+    /// Old notes move to the Logbook at launch, when the setting changes, on
+    /// wake (timers don't advance during sleep), and hourly in between —
+    /// plenty for an age counted in days.
+    private func startAutoArchive() {
+        NotificationCenter.default.addObserver(
+            forName: PanelSettings.autoArchiveDidChange, object: nil, queue: .main
+        ) { [weak self] _ in self?.archiveOldNotes() }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.archiveOldNotes() }
+        autoArchiveTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.archiveOldNotes()
+        }
+        autoArchiveTimer?.tolerance = 300
+        archiveOldNotes()
+    }
+
+    private func archiveOldNotes() {
+        guard PanelSettings.autoArchive else { return }
+        noteStore.archiveNotes(
+            untouchedForDays: PanelSettings.autoArchiveDays,
+            except: panel?.currentSelectionModel.editingID
+        )
     }
 
     private func startHotkeyMonitorOrPromptForAccess() {
@@ -587,6 +620,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationWillTerminate(_ notification: Notification) {
         trustPollTimer?.invalidate()
+        autoArchiveTimer?.invalidate()
         noteStore.saveNow()
+        sync.stop()
     }
 }

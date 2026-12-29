@@ -58,6 +58,43 @@ enum PanelSettings {
         }
     }
 
+    private static let autoArchiveDefaultsKey = "autoArchive"
+    private static let autoArchiveDaysDefaultsKey = "autoArchiveDays"
+
+    static let defaultAutoArchiveDays = 30
+    static let autoArchiveDaysRange = 1...3_650
+
+    /// Posted whenever `autoArchive` or `autoArchiveDays` changes, so
+    /// `AppDelegate` can apply the new age at once.
+    static let autoArchiveDidChange = Notification.Name("NickelAutoArchiveDidChange")
+
+    /// Whether notes left untouched for `autoArchiveDays` move to the
+    /// Logbook on their own. Off by default.
+    static var autoArchive: Bool {
+        get { UserDefaults.standard.bool(forKey: autoArchiveDefaultsKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: autoArchiveDefaultsKey)
+            NotificationCenter.default.post(name: autoArchiveDidChange, object: nil)
+        }
+    }
+
+    /// Days since a note was created or last edited before it moves to the
+    /// Logbook. Kept while `autoArchive` is off, so turning it back on
+    /// restores the chosen number.
+    static var autoArchiveDays: Int {
+        get {
+            let defaults = UserDefaults.standard
+            guard defaults.object(forKey: autoArchiveDaysDefaultsKey) != nil else { return defaultAutoArchiveDays }
+            return defaults.integer(forKey: autoArchiveDaysDefaultsKey).clamped(to: autoArchiveDaysRange)
+        }
+        set {
+            let clamped = newValue.clamped(to: autoArchiveDaysRange)
+            guard clamped != autoArchiveDays else { return }
+            UserDefaults.standard.set(clamped, forKey: autoArchiveDaysDefaultsKey)
+            NotificationCenter.default.post(name: autoArchiveDidChange, object: nil)
+        }
+    }
+
     private static let markDoneOnCopyDefaultsKey = "markDoneOnCopy"
 
     /// Whether copying notes also marks them done. Read at copy time

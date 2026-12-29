@@ -5,11 +5,15 @@ import SwiftUI
 /// (`.formStyle(.grouped)`) to read as native chrome rather than part of the
 /// panel itself.
 struct SettingsView: View {
+    var sync: SyncController?
+
     @ViewState private var launchAtLogin = LaunchAtLogin.isEnabled
     @ViewState private var keepOnTop = PanelSettings.keepPanelOnTop
     @ViewState private var showMenuBarIcon = PanelSettings.showMenuBarIcon
     @ViewState private var markDoneOnCopy = PanelSettings.markDoneOnCopy
     @ViewState private var maxLiveNotes = PanelSettings.maxLiveNotes
+    @ViewState private var autoArchive = PanelSettings.autoArchive
+    @ViewState private var autoArchiveDays = PanelSettings.autoArchiveDays
     @ViewState private var captureKey = PanelSettings.captureKey
     @ViewState private var panelToggleKey = PanelSettings.panelToggleKey
 
@@ -69,6 +73,33 @@ struct SettingsView: View {
             }
 
             Section {
+                Toggle("Move old notes to Logbook", isOn: $autoArchive)
+                    .onChange(of: autoArchive) { _, newValue in
+                        PanelSettings.autoArchive = newValue
+                    }
+
+                LabeledContent("Days to keep") {
+                    HStack(spacing: 6) {
+                        TextField("Days to keep", value: $autoArchiveDays, format: .number)
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 56)
+                        Stepper("Days to keep", value: $autoArchiveDays, in: PanelSettings.autoArchiveDaysRange)
+                            .labelsHidden()
+                    }
+                }
+                .disabled(!autoArchive)
+                .onChange(of: autoArchiveDays) { _, newValue in
+                    PanelSettings.autoArchiveDays = newValue
+                    if PanelSettings.autoArchiveDays != newValue { autoArchiveDays = PanelSettings.autoArchiveDays }
+                }
+            } footer: {
+                Text("Each note moves this many days after it was created or last edited.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 Picker("Capture", selection: $captureKey) {
                     ForEach(ModifierKey.allCases, id: \.self) { key in
                         Text(key.displayName).tag(key)
@@ -90,6 +121,10 @@ struct SettingsView: View {
                 Text("Double-tap the chosen key from anywhere.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if let sync, sync.status != .off {
+                SyncSettingsSection(sync: sync)
             }
 
             Section {
@@ -127,5 +162,35 @@ struct SettingsView: View {
         }
         .frame(width: 360)
         .fixedSize()
+    }
+}
+
+/// Shown only when sync is set up (see `SyncController`).
+private struct SyncSettingsSection: View {
+    @ObservedObject var sync: SyncController
+
+    var body: some View {
+        Section {
+            LabeledContent("Sync") {
+                HStack {
+                    statusText
+                    Button("Sync Now") { sync.syncNow() }
+                }
+            }
+        } footer: {
+            if case .failed(let message) = sync.status {
+                Text("\(message) Your notes are saved on this Mac and will sync later.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var statusText: some View {
+        switch sync.status {
+        case .off, .waiting: Text("Connecting…")
+        case .synced(let date): Text("Synced \(date, format: .dateTime.hour().minute())")
+        case .failed: Text("Not synced")
+        }
     }
 }

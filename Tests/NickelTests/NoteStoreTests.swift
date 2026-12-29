@@ -1259,6 +1259,16 @@ final class NoteStoreTests: XCTestCase {
         XCTAssertNil(note("a").modifiedAt)
     }
 
+    func testRenamingToAnExistingSectionsExactNameMerges() {
+        store.createSection(named: "Work")
+        store.createSection(named: "Home")
+
+        store.renameSection(from: "Home", to: "Work")
+
+        XCTAssertEqual(store.sections, ["Work"])
+        XCTAssertEqual(store.activeSection, "Work")
+    }
+
     func testNoLimitByDefault() {
         for index in 0..<120 {
             store.add(text: "\(index)", sourceApp: nil)

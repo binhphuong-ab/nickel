@@ -27,7 +27,8 @@ ask or tell it later — an error message, a snippet, a stray idea — without
 switching away from what you're doing, then feed it back into Claude,
 ChatGPT, or Cursor when the moment comes. Notes are checkable, so it doubles
 as a to-do list; in practice it's a very versatile clipboard.
-Notes are stored in a local JSON file: no accounts, no sync, no cloud.
+Notes are stored in a local JSON file: no accounts, no cloud. Optionally they
+sync with Nickel for Android through a server you run yourself.
 
 ## Features
 
@@ -79,8 +80,12 @@ Notes are stored in a local JSON file: no accounts, no sync, no cloud.
   of their section. The list keeps at most 50 notes (Settings → Notes in
   list); past that, the least recently added or edited ones move to the
   Logbook automatically. A note put back from the Logbook counts as fresh.
+  Settings → Move old notes to Logbook (off by default) also archives each
+  note a set number of days after it was created or last edited.
 - **Local-only storage**: notes live in a plain JSON file on disk. No
-  accounts, no telemetry, no cloud sync.
+  accounts, no telemetry. Sync is off unless `sync.json`
+  (`{"url": "https://…", "token": "…"}`) sits next to `notes.json`; it then
+  goes only to that server. Attachment files stay on the Mac.
 
 ## Keyboard shortcuts
 
